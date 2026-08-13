@@ -3,15 +3,16 @@
 import { useState, Suspense } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
-import { ArrowLeft, Play, Plus, Trash2, GripVertical, X } from "lucide-react";
+import { ArrowLeft, Play, Plus, Trash2, GripVertical, X, Copy, Printer } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { toast } from "sonner";
 
-function SortableSongItem({ song, onRemove, isEditMode, setlistId }: { song: any, onRemove: (id: number) => void, isEditMode: boolean, setlistId: number }) {
+function SortableSongItem({ song, index, onRemove, isEditMode, setlistId }: { song: any, index: number, onRemove: (id: number) => void, isEditMode: boolean, setlistId: number }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ 
     id: song.id,
     disabled: !isEditMode 
@@ -36,9 +37,11 @@ function SortableSongItem({ song, onRemove, isEditMode, setlistId }: { song: any
         </button>
       )}
       
-      <div className={clsx("flex-1 min-w-0 pr-2", !isEditMode && "pl-2")}>
-        <h4 className="font-bold text-zinc-100 truncate text-base">{song.title}</h4>
-        <p className="text-sm text-zinc-500 truncate">{song.artist}</p>
+      <span className="text-base font-bold text-zinc-500 tabular-nums w-6 text-center flex-shrink-0">{index + 1}</span>
+      
+      <div className={clsx("flex-1 min-w-0 pr-2", !isEditMode && "pl-1")}>
+        <h4 className="font-bold text-zinc-100 print:text-black truncate text-base">{song.title}</h4>
+        <p className="text-sm text-zinc-500 print:text-zinc-600 truncate">{song.artist}</p>
       </div>
       
       {isEditMode ? (
@@ -50,7 +53,7 @@ function SortableSongItem({ song, onRemove, isEditMode, setlistId }: { song: any
           <Trash2 className="w-4 h-4" />
         </button>
       ) : (
-        <div className="p-2.5 text-zinc-600 group-hover:text-amber-500 transition-colors">
+        <div className="p-2.5 text-zinc-600 group-hover:text-amber-500 transition-colors print:hidden">
           <Play className="w-4 h-4" />
         </div>
       )}
@@ -58,7 +61,7 @@ function SortableSongItem({ song, onRemove, isEditMode, setlistId }: { song: any
   );
 
   const containerClasses = clsx(
-    "flex items-center bg-zinc-900/50 backdrop-blur-sm border rounded-2xl p-4 gap-4 transition-colors group", 
+    "flex items-center bg-zinc-900/50 backdrop-blur-sm border rounded-2xl p-4 gap-4 transition-colors group print:bg-transparent print:border-b print:border-zinc-300 print:rounded-none print:p-2", 
     isDragging ? "border-amber-500/50 shadow-[0_4px_20px_rgba(245,158,11,0.15)] bg-zinc-900" : "border-white/5 hover:border-white/10",
     !isEditMode && "cursor-pointer active:scale-[0.98]"
   );
@@ -130,20 +133,50 @@ function SetlistDetailContent() {
     }
   };
 
+  const handleCopy = () => {
+    if (!setlist || setlistSongs.length === 0) return;
+    
+    let text = `🎵 *${setlist.title}* 🎵\n\n`;
+    setlistSongs.forEach((song, index) => {
+      text += `${index + 1}. ${song?.title} - ${song?.artist}\n`;
+    });
+    
+    navigator.clipboard.writeText(text).then(() => {
+      toast.success("Setlist copiado al portapapeles");
+    }).catch(() => {
+      toast.error("No se pudo copiar el setlist");
+    });
+  };
+
   return (
-    <div className="flex flex-col min-h-full pb-32 animate-in fade-in duration-500">
+    <div className="flex flex-col min-h-full pb-32 animate-in fade-in duration-500 print:bg-white print:text-black">
       
       {/* Premium Header */}
-      <header className="sticky top-0 z-30 bg-black/80 backdrop-blur-2xl pt-5 pb-4 border-b border-white/5 shadow-sm px-4 sm:px-6">
+      <header className="sticky top-0 z-30 bg-black/80 backdrop-blur-2xl pt-5 pb-4 border-b border-white/5 shadow-sm px-4 sm:px-6 print:static print:bg-white print:border-none print:shadow-none print:pb-8">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-3 overflow-hidden">
-            <Link href="/setlists" className="p-2 -ml-2 text-zinc-400 hover:text-white transition-colors rounded-full hover:bg-zinc-900">
+            <Link href="/setlists" className="p-2 -ml-2 text-zinc-400 hover:text-white transition-colors rounded-full hover:bg-zinc-900 print:hidden">
               <ArrowLeft className="w-6 h-6" />
             </Link>
-            <h1 className="text-2xl font-bold tracking-tight text-white truncate">{setlist.title}</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-white print:text-black truncate">{setlist.title}</h1>
           </div>
           
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 print:hidden">
+            <button 
+              onClick={handleCopy}
+              className="flex items-center justify-center p-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white rounded-full transition-all duration-200 active:scale-95"
+              title="Copiar texto"
+            >
+              <Copy className="w-4 h-4" />
+            </button>
+            <button 
+              onClick={() => window.print()}
+              className="flex items-center justify-center p-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white rounded-full transition-all duration-200 active:scale-95 hidden sm:flex"
+              title="Imprimir"
+            >
+              <Printer className="w-4 h-4" />
+            </button>
+            <div className="w-px h-6 bg-zinc-800 mx-1"></div>
             <button 
               onClick={() => setIsEditMode(!isEditMode)}
               className={clsx(
@@ -186,12 +219,13 @@ function SetlistDetailContent() {
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
             <SortableContext items={setlist.songs} strategy={verticalListSortingStrategy}>
               <div className="flex flex-col gap-3">
-                {setlistSongs.map((song) => {
+                {setlistSongs.map((song, index) => {
                   if (!song || !song.id) return null;
                   return (
                     <SortableSongItem 
                       key={song.id} 
                       song={song} 
+                      index={index}
                       onRemove={handleRemoveSong} 
                       isEditMode={isEditMode} 
                       setlistId={setlistId}
@@ -254,7 +288,7 @@ function SetlistDetailContent() {
       {/* Floating Action Button (Play Show) */}
       {setlist.songs.length > 0 && (
         <div className={clsx(
-          "fixed bottom-24 right-6 z-40 transition-all duration-500",
+          "fixed bottom-24 right-6 z-40 transition-all duration-500 print:hidden",
           isAddingMode ? "translate-y-32 opacity-0" : "translate-y-0 opacity-100"
         )}>
           <Link 
@@ -266,6 +300,13 @@ function SetlistDetailContent() {
           </Link>
         </div>
       )}
+
+      {/* Signature Footer */}
+      <div className="pt-12 pb-4 text-center">
+        <p className="text-xs text-zinc-600/70 font-medium tracking-wide">
+          "Mi Cancionero" ha sido desarrollada por Yofré López | <a href="https://idev.pe" target="_blank" rel="noopener noreferrer" className="hover:text-amber-500 transition-colors">idev.pe</a>
+        </p>
+      </div>
 
     </div>
   );

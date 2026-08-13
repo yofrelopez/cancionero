@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { db } from "@/lib/db";
 import { processLyrics } from "@/lib/lyricsParser";
-import { X, Save, FileText, Search, Loader2 } from "lucide-react";
+import { X, Save, FileText, Search, Loader2, Music, CheckCircle2 } from "lucide-react";
 import clsx from "clsx";
 
 interface SongEditorModalProps {
@@ -20,6 +20,51 @@ export default function SongEditorModal({ isOpen, onClose, editingSongId }: Song
   
   const [isSaving, setIsSaving] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
+  const [duplicateWarning, setDuplicateWarning] = useState(false);
+  
+  const [globalSearch, setGlobalSearch] = useState("");
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [isGlobalSearching, setIsGlobalSearching] = useState(false);
+  const [showResults, setShowResults] = useState(false);
+
+  // Búsqueda inteligente en tiempo real
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      if (!globalSearch.trim()) {
+        setSearchResults([]);
+        setShowResults(false);
+        return;
+      }
+      
+      setIsGlobalSearching(true);
+      setShowResults(true);
+      try {
+        const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(globalSearch.trim())}`);
+        if (res.ok) {
+          const data = await res.json();
+          const withLyrics = data.filter((d: any) => d.plainLyrics);
+          // Mostrar todos los resultados con letra (la API ya limita a 20 aprox)
+          setSearchResults(withLyrics); 
+        }
+      } catch (err) {
+        console.error("Error en búsqueda inteligente", err);
+      } finally {
+        setIsGlobalSearching(false);
+      }
+    }, 600); // 600ms debounce
+    
+    return () => clearTimeout(timer);
+  }, [globalSearch]);
+
+  const handleSelectResult = (result: any) => {
+    setTitle(result.trackName || "");
+    setArtist(result.artistName || "");
+    if (result.plainLyrics) {
+      setLyrics(processLyrics(result.plainLyrics));
+    }
+    setGlobalSearch("");
+    setShowResults(false);
+  };
 
   // Cargar datos si estamos editando
   useEffect(() => {
@@ -39,6 +84,10 @@ export default function SongEditorModal({ isOpen, onClose, editingSongId }: Song
         setArtist("");
         setLyrics("");
         setReferenceKey("");
+        setGlobalSearch("");
+        setSearchResults([]);
+        setShowResults(false);
+        setDuplicateWarning(false);
       }
     }
   }, [isOpen, editingSongId]);
@@ -122,6 +171,34 @@ export default function SongEditorModal({ isOpen, onClose, editingSongId }: Song
 
     setIsSaving(true);
     try {
+      const removeAccents = (str: string) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const titleNormalized = removeAccents(title.trim());
+      const artistNormalized = removeAccents(artist.trim() || "Desconocido");
+      
+      const allSongs = await db.songs.toArray();
+      const duplicate = allSongs.find(s => 
+        removeAccents(s.title) === titleNormalized && 
+        removeAccents(s.artist) === artistNormalized &&
+        s.id !== editingSongId
+      );
+
+      if (duplicate) {
+        setDuplicateWarning(true);
+        setIsSaving(false);
+        return;
+      }
+
+      await forceSave();
+    } catch (error) {
+      console.error("Error saving song:", error);
+      alert("Hubo un error al verificar la canción.");
+      setIsSaving(false);
+    }
+  };
+
+  const forceSave = async () => {
+    setIsSaving(true);
+    try {
       if (editingSongId) {
         await db.songs.update(editingSongId, {
           title: title.trim(),
@@ -176,7 +253,68 @@ export default function SongEditorModal({ isOpen, onClose, editingSongId }: Song
           
           {/* Scrollable Content */}
           <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            
+            {!editingSongId && (
+              <div className="relative z-10 flex flex-col gap-2 bg-amber-500/5 p-5 rounded-[2rem] border border-amber-500/20">
+                <div className="flex items-center gap-2 mb-1">
+                   <Search className="w-5 h-5 text-amber-500" />
+                   <span className="font-bold text-amber-500">Buscador Inteligente</span>
+                </div>
+                <p className="text-sm text-zinc-400 mb-2">Escribe el nombre del artista, la canción o ambos y autocompleta mágicamente.</p>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={globalSearch}
+                    onChange={(e) => setGlobalSearch(e.target.value)}
+                    placeholder="Ej. Soda Stereo de musica ligera..."
+                    className="w-full bg-zinc-900 border border-amber-500/30 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-2xl px-5 py-4 pl-12 text-zinc-100 placeholder-zinc-500 outline-none transition-all shadow-inner text-base sm:text-lg font-medium"
+                  />
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  {isGlobalSearching && (
+                    <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-amber-500 animate-spin" />
+                  )}
+                </div>
+                
+                {/* Search Results */}
+                {showResults && globalSearch.trim() && (
+                  <div className="mt-3 flex flex-col gap-2 max-h-[35vh] overflow-y-auto pr-1">
+                    {searchResults.length === 0 && !isGlobalSearching ? (
+                      <div className="p-6 text-center text-sm font-medium text-zinc-500 bg-zinc-900/50 rounded-2xl border border-white/5">
+                        No se encontraron canciones con letra para "{globalSearch}"
+                      </div>
+                    ) : (
+                      searchResults.map((result) => (
+                        <button
+                          key={result.id}
+                          type="button"
+                          onClick={() => handleSelectResult(result)}
+                          className="flex items-center text-left gap-4 p-3 bg-zinc-900/80 hover:bg-zinc-800 rounded-2xl border border-white/5 hover:border-amber-500/30 transition-all group active:scale-[0.98]"
+                        >
+                          <div className="w-12 h-12 rounded-full bg-zinc-800 flex items-center justify-center flex-shrink-0 group-hover:bg-amber-500/20 group-hover:text-amber-500 text-zinc-500 transition-colors">
+                            <Music className="w-6 h-6" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <h4 className="font-bold text-zinc-200 text-base truncate group-hover:text-amber-400 transition-colors">{result.trackName}</h4>
+                            <p className="text-sm font-medium text-zinc-500 truncate">{result.artistName} {result.albumName ? `• ${result.albumName}` : ''}</p>
+                          </div>
+                          <div className="w-8 h-8 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center flex-shrink-0 opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0">
+                            <CheckCircle2 className="w-5 h-5" />
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 relative">
+              {/* Optional overlay when searching */}
+              {showResults && globalSearch.trim() && (
+                 <div className="absolute inset-0 bg-zinc-950/80 backdrop-blur-sm z-20 rounded-2xl flex items-center justify-center">
+                    <p className="text-zinc-400 font-medium text-sm">Selecciona una canción arriba para autocompletar.</p>
+                 </div>
+              )}
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-zinc-400 ml-1">Título *</label>
                 <input
@@ -265,6 +403,40 @@ export default function SongEditorModal({ isOpen, onClose, editingSongId }: Song
             </button>
           </div>
         </form>
+
+        {/* Premium Duplicate Warning Overlay */}
+        {duplicateWarning && (
+          <div className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="bg-zinc-900 border border-zinc-700 shadow-2xl rounded-3xl p-6 max-w-sm w-full animate-in zoom-in-95 duration-200 text-center">
+              <div className="w-16 h-16 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-500/20">
+                <FileText className="w-8 h-8" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Canción Duplicada</h3>
+              <p className="text-sm text-zinc-400 mb-6">
+                Ya existe una canción llamada <strong className="text-white">"{title.trim()}"</strong> de <strong className="text-white">"{artist.trim() || 'Desconocido'}"</strong> en tu biblioteca.<br/><br/>¿Deseas agregarla de todos modos?
+              </p>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDuplicateWarning(false)}
+                  className="flex-1 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 text-white text-sm font-semibold rounded-xl transition-all active:scale-95"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDuplicateWarning(false);
+                    forceSave();
+                  }}
+                  className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-400 text-white text-sm font-semibold rounded-xl transition-all shadow-lg shadow-red-500/20 active:scale-95"
+                >
+                  Guardar igual
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

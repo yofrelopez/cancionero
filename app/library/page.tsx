@@ -17,10 +17,15 @@ export default function LibraryPage() {
 
   const songs = useLiveQuery(() => db.songs.orderBy("title").toArray());
 
-  const filteredSongs = songs?.filter(song => 
-    song.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    song.artist.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const removeAccents = (str: string) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+  const filteredSongs = songs?.filter(song => {
+    const searchNormalized = removeAccents(searchQuery.toLowerCase());
+    const titleNormalized = removeAccents(song.title.toLowerCase());
+    const artistNormalized = removeAccents(song.artist.toLowerCase());
+    
+    return titleNormalized.includes(searchNormalized) || artistNormalized.includes(searchNormalized);
+  });
 
   const handleDeleteSong = (e: React.MouseEvent, songId: number, songTitle: string) => {
     e.preventDefault(); 
@@ -188,8 +193,8 @@ export default function LibraryPage() {
 
       {/* Signature Footer */}
       <div className="pt-8 pb-4 text-center">
-        <p className="text-xs text-zinc-600 font-medium tracking-wide">
-          Desarrollado por <a href="https://idev.pe" target="_blank" rel="noopener noreferrer" className="text-amber-500/80 hover:text-amber-400 transition-colors underline decoration-amber-500/30 underline-offset-4">Yofré López</a>
+        <p className="text-xs text-zinc-600/70 font-medium tracking-wide">
+          "Mi Cancionero" ha sido desarrollada por Yofré López | <a href="https://idev.pe" target="_blank" rel="noopener noreferrer" className="hover:text-amber-500 transition-colors">idev.pe</a>
         </p>
       </div>
 

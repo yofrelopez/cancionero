@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Mi Cancionero PWA",
     short_name: "Cancionero",
     description: "Cancionero Minimalista y Offline para letras de canciones",
-    start_url: "/",
+    start_url: "/library",
     display: "standalone",
     background_color: "#000000",
     theme_color: "#000000",

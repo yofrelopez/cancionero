@@ -66,6 +66,13 @@ export default function SetlistsPage() {
         )}
       </div>
 
+      {/* Signature Footer */}
+      <div className="pt-8 pb-4 text-center">
+        <p className="text-xs text-zinc-600/70 font-medium tracking-wide">
+          "Mi Cancionero" ha sido desarrollada por Yofré López | <a href="https://idev.pe" target="_blank" rel="noopener noreferrer" className="hover:text-amber-500 transition-colors">idev.pe</a>
+        </p>
+      </div>
+
       <SetlistEditorModal 
         isOpen={isEditorOpen} 
         onClose={() => setIsEditorOpen(false)} 
