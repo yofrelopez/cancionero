@@ -7,9 +7,10 @@ import clsx from "clsx";
 
 export default function BottomNav() {
   const pathname = usePathname();
+  const normalizedPath = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 
   // Ocultar BottomNav si estamos en el modo "Show/Gig"
-  if (pathname === "/gig" || pathname.startsWith("/gig/")) return null;
+  if (normalizedPath === "/gig" || normalizedPath.startsWith("/gig/")) return null;
 
   const links = [
     { href: "/library", label: "Biblioteca", icon: Library },
@@ -19,7 +20,7 @@ export default function BottomNav() {
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around bg-black/60 backdrop-blur-2xl border-t border-white/10 pb-safe shadow-[0_-8px_30px_rgba(0,0,0,0.4)] print:hidden">
       {links.map((link) => {
-        const isActive = pathname === link.href || (pathname === "/" && link.href === "/library");
+        const isActive = normalizedPath === link.href || (normalizedPath === "/" && link.href === "/library");
         const Icon = link.icon;
         
         return (
